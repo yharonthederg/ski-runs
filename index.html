@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js; style-src 'self' https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css; worker-src blob:; child-src blob:; img-src 'self' data: blob: https://server.arcgisonline.com https://s3.amazonaws.com; connect-src https://api.openskimap.org https://geocoding-api.open-meteo.com https://api.open-meteo.com https://overpass.private.coffee https://overpass-api.de https://server.arcgisonline.com https://s3.amazonaws.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Ski Run Tracker</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" crossorigin="anonymous">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ski Runs">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="map"></div>
+<div id="top">
+  <form id="search"><input id="q" type="search" placeholder="Search a resort or run" autocomplete="off" autocorrect="off" enterkeyhint="search"><button>Go</button></form>
+  <div id="places"></div>
+  <div id="status" role="status"></div>
+</div>
+<div id="hud"></div>
+<div id="fabs"><button id="gps">Live</button><button id="follow">Follow</button><button id="tilt" class="on">3D</button></div>
+<div id="sheet">
+  <button id="grab" aria-label="Resize panel"></button>
+  <div id="tabs"><button id="tRuns" class="on">Runs</button><button id="tSaved">Saved</button><button id="tLive">Live</button></div>
+  <div id="body">
+    <div id="runsTab">
+      <div id="hint" class="mute">Search a resort to see its runs, or type a run name.</div>
+      <div id="runsBox" hidden><input id="filter" type="search" placeholder="Type a run name" autocomplete="off" autocorrect="off"><div id="chips"></div><div id="runs"></div></div>
+    </div>
+    <div id="liveTab" hidden>
+      <div class="card"><div class="mute" id="lvState">Live is off</div><div id="lvName">Tap Start to see which run you're on</div><div class="mute" id="lvInfo"></div></div>
+      <button id="lvBtn" class="on">Start Live</button>
+      <button id="lvTrack" hidden>See weather for this run</button>
+      <h2>Skied today</h2><div id="lvLog"></div>
+      <p class="mute">Keep the app open and the screen on. GPS can be off by 10 to 100 ft, so close or crossing runs may be mixed up. Don't look at the screen while skiing.</p></div>
+    <div id="savedTab" hidden><div id="tracked"></div><div id="detail"></div>
+      <p class="mute">Weather is an Open-Meteo forecast model, not the resort's snow report. Trails come from OpenStreetMap and OpenSkiMap and may be incomplete. Check the resort for closures and avalanche conditions.</p></div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
+<script src="app.js"></script>
+</body>
+</html>
