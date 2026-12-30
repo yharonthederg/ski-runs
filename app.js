@@ -87,34 +87,49 @@ $('search').onsubmit=e=>{e.preventDefault();clearTimeout(typing);const q=$('q').
 function inside(p,ring){let k=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];
   if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])k=!k}return k}
 let loadSeq=0;
+/* resorts seen before are kept on the phone for 30 days, so the shared trail servers are rarely asked */
+function cached(key,geo,picked){const all=store.get('skiResorts',[]),hit=all.find(x=>x.key===key);
+  if(hit||geo.type!=='Point'||!picked)return hit;
+  return all.find(x=>x.runs.some(r=>r.lines.some(l=>l.some(p=>meters(p,geo.coordinates)<2500))))}
+/* each server is asked once; one that fails is left alone for 5 minutes */
+async function askTrails(query){
+  for(const host of ['https://overpass-api.de','https://overpass.private.coffee']){
+    const rest=store.get('skiRest',{});if(rest[host]>Date.now())continue;
+    try{const r=await getJSON(host+'/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(query)},30000);
+      if(Array.isArray(r.elements)&&!(r.remark&&!r.elements.length))return r}catch{}
+    store.set('skiRest',{...store.get('skiRest',{}),[host]:Date.now()+3e5});
+  }
+  return null}
 async function loadRuns(name,geo,picked){
   const mine=++loadSeq;resort=name;status('Loading runs at '+name+'…');
   const rings=geo.type==='Polygon'?[geo.coordinates[0]]:geo.type==='MultiPolygon'?geo.coordinates.map(p=>p[0]):[];
   let at;
   if(rings.length){const p=rings.flat(),x=p.map(c=>c[0]),y=p.map(c=>c[1]);at=`(${Math.min(...y)},${Math.min(...x)},${Math.max(...y)},${Math.max(...x)})`}
   else at=`(around:5000,${geo.coordinates[1]},${geo.coordinates[0]})`;
+  const saved=cached(at,geo,picked);
+  if(saved&&Date.now()-saved.at<30*864e5){showRuns(saved,picked);return}
   const query=`[out:json][timeout:25];(way["piste:type"="downhill"]${at};way["aerialway"~"^(chair_lift|gondola|cable_car|mixed_lift|drag_lift|t-bar|platter|magic_carpet)$"]${at};);out geom;`;
-  let j=null;
-  for(const host of ['https://overpass.private.coffee','https://overpass-api.de','https://overpass.private.coffee']){
-    try{const r=await getJSON(host+'/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(query)},20000);
-      if(Array.isArray(r.elements)&&!(r.remark&&!r.elements.length)){j=r;break}}catch{}
-    if(mine!==loadSeq)return;
-  }
+  const j=await askTrails(query);
   if(mine!==loadSeq)return;
-  if(!j){status(picked?'':'The trail server is busy. Wait a minute and search again.');return}
+  if(!j){if(saved)showRuns(saved,picked);else status('The trail servers are busy. Try again in 5 minutes.');return}
   if(rings.length)j.elements=j.elements.filter(w=>w.geometry&&w.geometry.some(p=>rings.some(r=>inside([p.lon,p.lat],r))));
   const lined=new Set(j.elements.filter(w=>w.tags?.area!=='yes').map(w=>w.tags?.name));
   j.elements=j.elements.filter(w=>w.tags?.area!=='yes'||(w.tags.name&&!lined.has(w.tags.name)));
-  const groups=new Map();lifts=[];
+  const groups=new Map(),lines=[];
   for(const w of j.elements){
-    if(!w.geometry)continue;const c=w.geometry.map(p=>[p.lon,p.lat]),t=w.tags||{};
-    if(t.aerialway){lifts.push({id:'l'+w.id,name:t.name||'Unnamed lift',lift:true,color:'#ffd84d',lines:[c]});continue}
+    if(!w.geometry)continue;const c=w.geometry.map(p=>[+p.lon.toFixed(5),+p.lat.toFixed(5)]),t=w.tags||{};
+    if(t.aerialway){lines.push({id:'l'+w.id,name:t.name||'Unnamed lift',lift:true,color:'#ffd84d',lines:[c]});continue}
     const nm=t.name||t['piste:name']||(t['piste:ref']||t.ref?'Run '+(t['piste:ref']||t.ref):'');
     const d=t['piste:difficulty'],key=nm?nm+'|'+d:'w'+w.id;
     if(!groups.has(key))groups.set(key,{id:'w'+w.id,name:nm||'Unnamed run',resort:name,diff:d,color:COLORS[d]||'#8a8f98',lines:[]});
     groups.get(key).lines.push(c);
   }
-  runs=[...groups.values()].sort((a,b)=>a.name.localeCompare(b.name));
+  const found={key:at,at:Date.now(),name,runs:[...groups.values()].sort((a,b)=>a.name.localeCompare(b.name)),lifts:lines};
+  if(found.runs.length)store.set('skiResorts',[found,...store.get('skiResorts',[]).filter(x=>x.key!==at)].slice(0,6));
+  showRuns(found,picked);
+}
+function showRuns(found,picked){
+  runs=found.runs;lifts=found.lifts;resort=found.name;
   onMap(()=>{map.getSource('runs').setData(lineData(runs));map.getSource('lifts').setData(lineData(lifts))});
   if(!runs.length){status('No mapped downhill runs there. Try another result.');$('runsBox').hidden=true;$('hint').hidden=false;return}
   status('');$('places').textContent='';$('hint').hidden=true;level='All';if(!picked){showTab('runs');setSheet('')}$('runsBox').hidden=false;$('filter').value='';renderRuns();if(!picked)fit(runs.flatMap(r=>r.lines));
@@ -247,7 +262,7 @@ function onFix(pos){
   if(map&&(follow||live.first))map.easeTo({center:me,zoom:Math.max(map.getZoom(),14.5),offset:[0,-$('sheet').offsetHeight/2+30]});live.first=false;
   /* load whatever resort you are standing at */
   const close=runs.some(r=>r.lines.some(l=>l.some(p=>meters(p,me)<2000)));
-  if(!close&&(!askedAt||meters(askedAt.p,me)>2000||Date.now()-askedAt.t>120000)){askedAt={p:me,t:Date.now()};loadRuns('Near you',{type:'Point',coordinates:me.map(v=>+v.toFixed(2))},true)}
+  if(!close&&(!askedAt||meters(askedAt.p,me)>2000||(!runs.length&&Date.now()-askedAt.t>310000))){askedAt={p:me,t:Date.now()};loadRuns('Near you',{type:'Point',coordinates:me.map(v=>+v.toFixed(2))},true)}
   const {pick,rival,speed,near}=locate({p:me,t:pos.timestamp||Date.now(),acc:c.accuracy,alt:c.altitude,speed:c.speed,head:c.heading});
   const bits=[`${(speed*2.23694).toFixed(0)} mph (${speed.toFixed(1)} m/s)`];
   if(live.top>1)bits.push(`top ${(live.top*2.23694).toFixed(0)} mph`);
